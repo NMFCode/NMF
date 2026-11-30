@@ -16,6 +16,8 @@ namespace NMF.AnyText
 
         public IList<TextEdit> CurrentEdits => _edits.AsReadOnly();
 
+        public IList<string[]> CurrentOldTexts => _oldTexts.AsReadOnly();
+
         public void AddEdit(TextEdit edit, string[] input)
         {
             var editIndex = 0;
@@ -62,18 +64,19 @@ namespace NMF.AnyText
                 {
                     var startPosDeltaInAdjacent = edit.Start - adjacentEdit.Start;
                     var startPosInAdjacent = new ParsePosition(startPosDeltaInAdjacent.Line, startPosDeltaInAdjacent.Col);
+                    var oldText = Restore(adjacentEdit, _oldTexts[editIndex], input);
                     var insertion = new TextEdit(startPosInAdjacent,
                             new ParsePosition(adjacentEdit.NewText.Length - 1, adjacentEdit.NewText[adjacentEdit.NewText.Length - 1].Length),
                             edit.NewText);
                     var updatedText = insertion.Apply(adjacentEdit.NewText);
                     var overlapEnd = UpdateEndPosition(edit.End, adjacentEdit.EndAfterEdit, edit.Start);
                     _edits[editIndex] = new TextEdit(adjacentEdit.Start, overlapEnd, updatedText);
-                    // TODO: update oldText
+                    _oldTexts[editIndex] = GetOldText(_edits[editIndex], oldText);
                 }
             }
         }
 
-        private string[] MergeTexts(string[] text1, string[] text2)
+        private static string[] MergeTexts(string[] text1, string[] text2)
         {
             var t1Len = Math.Max(text1.Length, 1);
             var t2Len = Math.Max(text2.Length, 1);
@@ -99,6 +102,7 @@ namespace NMF.AnyText
         private void AddEditWithAdjacentAfterStart(TextEdit edit, string[] input, int editIndex, TextEdit adjacentEdit)
         {
             var oldText = _oldTexts[editIndex];
+            var oldInput = input;
             var firstStart = adjacentEdit.Start;
             var lastEnd = adjacentEdit.End;
             var lastEndAfterEdit = adjacentEdit.EndAfterEdit;
@@ -106,11 +110,13 @@ namespace NMF.AnyText
             {
                 _edits.RemoveAt(editIndex);
                 _oldTexts.RemoveAt(editIndex);
+                oldInput = Restore(adjacentEdit, oldText, input);
                 lastEnd = adjacentEdit.End;
                 lastEndAfterEdit = adjacentEdit.EndAfterEdit;
                 if (editIndex < _edits.Count)
                 {
                     adjacentEdit = _edits[editIndex];
+                    oldText = _oldTexts[editIndex];
                     if (adjacentEdit.Start <= edit.End)
                     {
                         continue;
@@ -130,11 +136,12 @@ namespace NMF.AnyText
                 {
                     if (lastEnd == lastEndAfterEdit)
                     {
-                        InsertEdit(editIndex, edit, input);
+                        InsertEdit(editIndex, edit, oldInput);
                     }
                     else
                     {
-                        InsertEdit(editIndex, new TextEdit(edit.Start, UpdateEndPosition(edit.End, lastEndAfterEdit, lastEnd), edit.NewText), input);
+                        var newEdit = new TextEdit(edit.Start, UpdateEndPosition(edit.End, lastEndAfterEdit, lastEnd), edit.NewText);
+                        InsertEdit(editIndex, newEdit, oldInput);
                     }
                 }
                 else if (!_contentComparer.Equals(oldText, edit.NewText))
@@ -143,10 +150,35 @@ namespace NMF.AnyText
                     _oldTexts.Insert(editIndex, edit.NewText);
                 }
             }
+            else if (adjacentEdit.Start == edit.End)
+            {
+                var merge = new TextEdit(edit.Start, adjacentEdit.End, ChangeTracker.MergeTexts(edit.NewText, adjacentEdit.NewText));
+                _edits[editIndex] = merge;
+                _oldTexts[editIndex] = GetOldText(merge, Restore(adjacentEdit, oldText, input));
+            }
             else
             {
-                InsertEdit(editIndex, edit, input);
+                InsertEdit(editIndex, edit, oldInput);
             }
+        }
+
+        private static string[] Restore(TextEdit edit, string[] originalText, string[] input)
+        {
+            var ret = new string[input.Length + (edit.End.Line - edit.Start.Line) + originalText.Length - 1];
+            Array.Copy(input, 0, ret, 0, edit.Start.Line);
+            if (originalText.Length == 1)
+            {
+                var offset = originalText[originalText.Length - 1].Length - edit.NewText[edit.NewText.Length - 1].Length;
+                ret[edit.Start.Line] = string.Concat(input[edit.Start.Line].AsSpan(0, edit.Start.Col), originalText[0], input[edit.End.Line].AsSpan(edit.End.Col - offset));
+            }
+            else
+            {
+                ret[edit.Start.Line] = string.Concat(input[edit.Start.Line].AsSpan(0, edit.Start.Col), originalText[0]);
+                Array.Copy(originalText, 0, ret, edit.Start.Line + 1, originalText.Length - 2);
+                ret[edit.Start.Line + originalText.Length - 1] = string.Concat(originalText[originalText.Length - 1], input[edit.End.Line].AsSpan(edit.End.Col));
+            }
+            Array.Copy(input, edit.End.Line + 1, ret, edit.Start.Line + originalText.Length, input.Length - edit.End.Line - 1);
+            return ret;
         }
 
         private void InsertEdit(int editIndex, TextEdit edit, string[] input)
@@ -162,7 +194,7 @@ namespace NMF.AnyText
             {
                 if (edit.Start.Line < input.Length)
                 {
-                    ret[0] = input[edit.Start.Line].Substring(edit.Start.Col, edit.End.Col - edit.Start.Col);
+                    ret[0] = input[edit.Start.Line][edit.Start.Col..edit.End.Col];
                 }
                 else
                 {

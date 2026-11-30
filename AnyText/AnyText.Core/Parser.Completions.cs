@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using NMF.AnyText.Rules;
 
 namespace NMF.AnyText
 {
@@ -32,7 +33,7 @@ namespace NMF.AnyText
 
                 // literal might be completed or we need to replace the current literal
                 return Context.RootRuleApplication.SuggestCompletions(startPosition, endPosition, fragment, _context, nextTokenPosition)
-                    .Concat(Context.RootRuleApplication.SuggestCompletions(endPosition, endPosition, string.Empty, Context, nextTokenPosition));
+                    .NullsafeConcat(Context.RootRuleApplication.SuggestCompletions(endPosition, endPosition, string.Empty, Context, nextTokenPosition));
             }
             else if (position.Line < Context.Input.Length)
             {
