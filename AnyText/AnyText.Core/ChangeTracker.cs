@@ -16,6 +16,8 @@ namespace NMF.AnyText
 
         public IList<TextEdit> CurrentEdits => _edits.AsReadOnly();
 
+        public IList<string[]> CurrentOldTexts => _oldTexts.AsReadOnly();
+
         public void AddEdit(TextEdit edit, string[] input)
         {
             var editIndex = 0;
@@ -99,6 +101,7 @@ namespace NMF.AnyText
         private void AddEditWithAdjacentAfterStart(TextEdit edit, string[] input, int editIndex, TextEdit adjacentEdit)
         {
             var oldText = _oldTexts[editIndex];
+            var oldInput = input;
             var firstStart = adjacentEdit.Start;
             var lastEnd = adjacentEdit.End;
             var lastEndAfterEdit = adjacentEdit.EndAfterEdit;
@@ -106,11 +109,13 @@ namespace NMF.AnyText
             {
                 _edits.RemoveAt(editIndex);
                 _oldTexts.RemoveAt(editIndex);
+                oldInput = Restore(adjacentEdit, oldText, input);
                 lastEnd = adjacentEdit.End;
                 lastEndAfterEdit = adjacentEdit.EndAfterEdit;
                 if (editIndex < _edits.Count)
                 {
                     adjacentEdit = _edits[editIndex];
+                    oldText = _oldTexts[editIndex];
                     if (adjacentEdit.Start <= edit.End)
                     {
                         continue;
@@ -130,11 +135,12 @@ namespace NMF.AnyText
                 {
                     if (lastEnd == lastEndAfterEdit)
                     {
-                        InsertEdit(editIndex, edit, input);
+                        InsertEdit(editIndex, edit, oldInput);
                     }
                     else
                     {
-                        InsertEdit(editIndex, new TextEdit(edit.Start, UpdateEndPosition(edit.End, lastEndAfterEdit, lastEnd), edit.NewText), input);
+                        var newEdit = new TextEdit(edit.Start, UpdateEndPosition(edit.End, lastEndAfterEdit, lastEnd), edit.NewText);
+                        InsertEdit(editIndex, newEdit, oldInput);
                     }
                 }
                 else if (!_contentComparer.Equals(oldText, edit.NewText))
@@ -143,10 +149,39 @@ namespace NMF.AnyText
                     _oldTexts.Insert(editIndex, edit.NewText);
                 }
             }
+            else if (adjacentEdit.Start == edit.End)
+            {
+                var merge = new TextEdit(edit.Start, adjacentEdit.End, MergeTexts(edit.NewText, adjacentEdit.NewText));
+                _edits[editIndex] = merge;
+                _oldTexts[editIndex] = GetOldText(merge, Restore(adjacentEdit, oldText, input));
+            }
             else
             {
-                InsertEdit(editIndex, edit, input);
+                InsertEdit(editIndex, edit, oldInput);
             }
+        }
+
+        private static string[] Restore(TextEdit edit, string[] originalText, string[] input)
+        {
+            var ret = new string[input.Length + (edit.End.Line - edit.Start.Line) + originalText.Length - 1];
+            Array.Copy(input, 0, ret, 0, edit.Start.Line);
+            if (originalText.Length == 1)
+            {
+                var offset = originalText[originalText.Length - 1].Length - edit.NewText[edit.NewText.Length - 1].Length;
+                ret[edit.Start.Line] = input[edit.Start.Line].Substring(0, edit.Start.Col)
+                        + originalText[0]
+                        + input[edit.End.Line].Substring(edit.End.Col - offset);
+            }
+            else
+            {
+                ret[edit.Start.Line] = input[edit.Start.Line].Substring(0, edit.Start.Col)
+                        + originalText[0];
+                Array.Copy(originalText, 0, ret, edit.Start.Line + 1, originalText.Length - 2);
+                ret[edit.Start.Line + originalText.Length - 1] = originalText[originalText.Length - 1]
+                    + input[edit.End.Line].Substring(edit.End.Col);
+            }
+            Array.Copy(input, edit.End.Line + 1, ret, edit.Start.Line + originalText.Length, input.Length - edit.End.Line - 1);
+            return ret;
         }
 
         private void InsertEdit(int editIndex, TextEdit edit, string[] input)
