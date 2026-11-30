@@ -64,18 +64,19 @@ namespace NMF.AnyText
                 {
                     var startPosDeltaInAdjacent = edit.Start - adjacentEdit.Start;
                     var startPosInAdjacent = new ParsePosition(startPosDeltaInAdjacent.Line, startPosDeltaInAdjacent.Col);
+                    var oldText = Restore(adjacentEdit, _oldTexts[editIndex], input);
                     var insertion = new TextEdit(startPosInAdjacent,
                             new ParsePosition(adjacentEdit.NewText.Length - 1, adjacentEdit.NewText[adjacentEdit.NewText.Length - 1].Length),
                             edit.NewText);
                     var updatedText = insertion.Apply(adjacentEdit.NewText);
                     var overlapEnd = UpdateEndPosition(edit.End, adjacentEdit.EndAfterEdit, edit.Start);
                     _edits[editIndex] = new TextEdit(adjacentEdit.Start, overlapEnd, updatedText);
-                    // TODO: update oldText
+                    _oldTexts[editIndex] = GetOldText(_edits[editIndex], oldText);
                 }
             }
         }
 
-        private string[] MergeTexts(string[] text1, string[] text2)
+        private static string[] MergeTexts(string[] text1, string[] text2)
         {
             var t1Len = Math.Max(text1.Length, 1);
             var t2Len = Math.Max(text2.Length, 1);
@@ -151,7 +152,7 @@ namespace NMF.AnyText
             }
             else if (adjacentEdit.Start == edit.End)
             {
-                var merge = new TextEdit(edit.Start, adjacentEdit.End, MergeTexts(edit.NewText, adjacentEdit.NewText));
+                var merge = new TextEdit(edit.Start, adjacentEdit.End, ChangeTracker.MergeTexts(edit.NewText, adjacentEdit.NewText));
                 _edits[editIndex] = merge;
                 _oldTexts[editIndex] = GetOldText(merge, Restore(adjacentEdit, oldText, input));
             }
@@ -168,17 +169,13 @@ namespace NMF.AnyText
             if (originalText.Length == 1)
             {
                 var offset = originalText[originalText.Length - 1].Length - edit.NewText[edit.NewText.Length - 1].Length;
-                ret[edit.Start.Line] = input[edit.Start.Line].Substring(0, edit.Start.Col)
-                        + originalText[0]
-                        + input[edit.End.Line].Substring(edit.End.Col - offset);
+                ret[edit.Start.Line] = string.Concat(input[edit.Start.Line].AsSpan(0, edit.Start.Col), originalText[0], input[edit.End.Line].AsSpan(edit.End.Col - offset));
             }
             else
             {
-                ret[edit.Start.Line] = input[edit.Start.Line].Substring(0, edit.Start.Col)
-                        + originalText[0];
+                ret[edit.Start.Line] = string.Concat(input[edit.Start.Line].AsSpan(0, edit.Start.Col), originalText[0]);
                 Array.Copy(originalText, 0, ret, edit.Start.Line + 1, originalText.Length - 2);
-                ret[edit.Start.Line + originalText.Length - 1] = originalText[originalText.Length - 1]
-                    + input[edit.End.Line].Substring(edit.End.Col);
+                ret[edit.Start.Line + originalText.Length - 1] = string.Concat(originalText[originalText.Length - 1], input[edit.End.Line].AsSpan(edit.End.Col));
             }
             Array.Copy(input, edit.End.Line + 1, ret, edit.Start.Line + originalText.Length, input.Length - edit.End.Line - 1);
             return ret;
@@ -197,7 +194,7 @@ namespace NMF.AnyText
             {
                 if (edit.Start.Line < input.Length)
                 {
-                    ret[0] = input[edit.Start.Line].Substring(edit.Start.Col, edit.End.Col - edit.Start.Col);
+                    ret[0] = input[edit.Start.Line][edit.Start.Col..edit.End.Col];
                 }
                 else
                 {
