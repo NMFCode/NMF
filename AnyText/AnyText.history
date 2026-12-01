@@ -61,3 +61,4 @@ patch: update StreamJsonRpc dependency
 patch: include MessagePack as explicit dependency, publish ASP.NET Core bindings
 patch: improve error handling, error recovery and code completions
 patch: fix change tracker
+patch: fix restore, add editor services for recovered sequences

@@ -28,6 +28,18 @@ namespace NMF.AnyText.Rules
         {
             if (Rule is SequenceRule sequence)
             {
+                if (_successfulApplications.Count != 0)
+                {
+                    var last = _successfulApplications[_successfulApplications.Count - 1];
+                    var lastRecovered = last.Recover(currentRoot, context, out position);
+                    if (lastRecovered != last && lastRecovered.IsPositive)
+                    {
+                        _successfulApplications.RemoveAt(_successfulApplications.Count - 1);
+                        var recovered = sequence.Recover(lastRecovered.CurrentPosition, _successfulApplications, context);
+                        ReplaceWith(recovered);
+                        return recovered;
+                    }
+                }
                 var recoveryOfFailure = _innerFail.Recover(currentRoot, context, out position);
                 if (recoveryOfFailure != _innerFail && recoveryOfFailure.IsPositive)
                 {
