@@ -178,7 +178,11 @@ namespace NMF.AnyText
                 Array.Copy(originalText, 0, ret, edit.Start.Line + 1 - clampStart, originalText.Length - 2);
                 ret[edit.Start.Line + originalText.Length - 1 - clampStart] = string.Concat(originalText[originalText.Length - 1], input[endAfterApply.Line].AsSpan(endAfterApply.Col));
             }
-            Array.Copy(input, endAfterApply.Line + 1 - clampStart, ret, edit.Start.Line + originalText.Length, input.Length - endAfterApply.Line - 1 - clampEnd);
+            var toCopy = input.Length - endAfterApply.Line - 1 - clampEnd;
+            if (toCopy > 0)
+            {
+                Array.Copy(input, endAfterApply.Line + 1, ret, edit.Start.Line + originalText.Length - clampStart, toCopy);
+            }
             return ret;
         }
 
