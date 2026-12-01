@@ -254,8 +254,15 @@ namespace NMF.AnyText.Rules
         {
             if (_column != null)
             {
-                replace.RemoveFromColumn();
-                replace.AddToColumn(_column);
+                if (replace.IsRecovered)
+                {
+                    replace._column = _column;
+                }
+                else
+                {
+                    replace.RemoveFromColumn();
+                    replace.AddToColumn(_column);
+                }
             }
         }
 

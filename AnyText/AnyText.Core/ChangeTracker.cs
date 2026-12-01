@@ -64,14 +64,15 @@ namespace NMF.AnyText
                 {
                     var startPosDeltaInAdjacent = edit.Start - adjacentEdit.Start;
                     var startPosInAdjacent = new ParsePosition(startPosDeltaInAdjacent.Line, startPosDeltaInAdjacent.Col);
-                    var oldText = Restore(adjacentEdit, _oldTexts[editIndex], input);
+
+                    var oldText = Restore(adjacentEdit, _oldTexts[editIndex], input, adjacentEdit.Start.Line, Math.Max(input.Length - 1 - edit.End.Line, 0));
                     var insertion = new TextEdit(startPosInAdjacent,
                             new ParsePosition(adjacentEdit.NewText.Length - 1, adjacentEdit.NewText[adjacentEdit.NewText.Length - 1].Length),
                             edit.NewText);
                     var updatedText = insertion.Apply(adjacentEdit.NewText);
                     var overlapEnd = UpdateEndPosition(edit.End, adjacentEdit.EndAfterEdit, edit.Start);
                     _edits[editIndex] = new TextEdit(adjacentEdit.Start, overlapEnd, updatedText);
-                    _oldTexts[editIndex] = GetOldText(_edits[editIndex], oldText);
+                    _oldTexts[editIndex] = GetOldText(_edits[editIndex], oldText, adjacentEdit.Start.Line);
                 }
             }
         }
@@ -110,7 +111,7 @@ namespace NMF.AnyText
             {
                 _edits.RemoveAt(editIndex);
                 _oldTexts.RemoveAt(editIndex);
-                oldInput = Restore(adjacentEdit, oldText, input);
+                oldInput = Restore(adjacentEdit, oldText, input, 0, 0);
                 lastEnd = adjacentEdit.End;
                 lastEndAfterEdit = adjacentEdit.EndAfterEdit;
                 if (editIndex < _edits.Count)
@@ -152,9 +153,9 @@ namespace NMF.AnyText
             }
             else if (adjacentEdit.Start == edit.End)
             {
-                var merge = new TextEdit(edit.Start, adjacentEdit.End, ChangeTracker.MergeTexts(edit.NewText, adjacentEdit.NewText));
+                var merge = new TextEdit(edit.Start, adjacentEdit.End, MergeTexts(edit.NewText, adjacentEdit.NewText));
                 _edits[editIndex] = merge;
-                _oldTexts[editIndex] = GetOldText(merge, Restore(adjacentEdit, oldText, input));
+                _oldTexts[editIndex] = GetOldText(merge, Restore(adjacentEdit, oldText, input, edit.Start.Line, Math.Max(0, input.Length - 1 - adjacentEdit.EndAfterEdit.Line)), edit.Start.Line);
             }
             else
             {
@@ -162,22 +163,22 @@ namespace NMF.AnyText
             }
         }
 
-        private static string[] Restore(TextEdit edit, string[] originalText, string[] input)
+        private static string[] Restore(TextEdit edit, string[] originalText, string[] input, int clampStart, int clampEnd)
         {
-            var ret = new string[input.Length + (edit.End.Line - edit.Start.Line) + originalText.Length - 1];
-            Array.Copy(input, 0, ret, 0, edit.Start.Line);
+            var ret = new string[input.Length - edit.NewText.Length + originalText.Length - clampStart - clampEnd];
+            Array.Copy(input, clampStart, ret, 0, edit.Start.Line - clampStart);
+            var endAfterApply = edit.EndAfterEdit;
             if (originalText.Length == 1)
             {
-                var offset = originalText[originalText.Length - 1].Length - edit.NewText[edit.NewText.Length - 1].Length;
-                ret[edit.Start.Line] = string.Concat(input[edit.Start.Line].AsSpan(0, edit.Start.Col), originalText[0], input[edit.End.Line].AsSpan(edit.End.Col - offset));
+                ret[edit.Start.Line - clampStart] = string.Concat(input[edit.Start.Line].AsSpan(0, edit.Start.Col), originalText[0], input[endAfterApply.Line].AsSpan(endAfterApply.Col));
             }
             else
             {
-                ret[edit.Start.Line] = string.Concat(input[edit.Start.Line].AsSpan(0, edit.Start.Col), originalText[0]);
-                Array.Copy(originalText, 0, ret, edit.Start.Line + 1, originalText.Length - 2);
-                ret[edit.Start.Line + originalText.Length - 1] = string.Concat(originalText[originalText.Length - 1], input[edit.End.Line].AsSpan(edit.End.Col));
+                ret[edit.Start.Line - clampStart] = string.Concat(input[edit.Start.Line].AsSpan(0, edit.Start.Col), originalText[0]);
+                Array.Copy(originalText, 0, ret, edit.Start.Line + 1 - clampStart, originalText.Length - 2);
+                ret[edit.Start.Line + originalText.Length - 1 - clampStart] = string.Concat(originalText[originalText.Length - 1], input[endAfterApply.Line].AsSpan(endAfterApply.Col));
             }
-            Array.Copy(input, edit.End.Line + 1, ret, edit.Start.Line + originalText.Length, input.Length - edit.End.Line - 1);
+            Array.Copy(input, endAfterApply.Line + 1 - clampStart, ret, edit.Start.Line + originalText.Length, input.Length - endAfterApply.Line - 1 - clampEnd);
             return ret;
         }
 
@@ -187,14 +188,14 @@ namespace NMF.AnyText
             _oldTexts.Insert(editIndex, GetOldText(edit, input));
         }
 
-        private string[] GetOldText(TextEdit edit, string[] input)
+        private string[] GetOldText(TextEdit edit, string[] input, int clampStart = 0)
         {
             var ret = new string[edit.End.Line - edit.Start.Line + 1];
             if (edit.Start.Line == edit.End.Line)
             {
                 if (edit.Start.Line < input.Length)
                 {
-                    ret[0] = input[edit.Start.Line][edit.Start.Col..edit.End.Col];
+                    ret[0] = input[edit.Start.Line - clampStart][edit.Start.Col..edit.End.Col];
                 }
                 else
                 {
@@ -205,13 +206,13 @@ namespace NMF.AnyText
             {
                 var startLine = edit.Start.Line;
                 var endLine = edit.End.Line;
-                ret[0] = input[startLine].Substring(edit.Start.Col);
+                ret[0] = input[startLine - clampStart].Substring(edit.Start.Col);
                 var index = 1;
                 while (index + startLine < endLine)
                 {
                     if (startLine + index < input.Length)
                     {
-                        ret[index] = input[startLine + index];
+                        ret[index] = input[startLine + index - clampStart];
                     }
                     else
                     {
@@ -221,7 +222,7 @@ namespace NMF.AnyText
                 }
                 if (endLine < input.Length)
                 {
-                    ret[index] = input[endLine].Substring(0, edit.End.Col);
+                    ret[index] = input[endLine - clampStart].Substring(0, edit.End.Col);
                 }
                 else
                 {

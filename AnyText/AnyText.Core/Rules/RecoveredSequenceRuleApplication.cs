@@ -77,6 +77,57 @@ namespace NMF.AnyText.Rules
             AddDocumentSymbol(context, result, children);
         }
 
+        internal override void AddCodeLenses(ICollection<CodeLensApplication> codeLenses, Predicate<RuleApplication> predicate = null)
+        {
+            foreach (var ruleApplication in _successfulApplications)
+            {
+                ruleApplication.AddCodeLenses(codeLenses, predicate);
+            }
+            base.AddCodeLenses(codeLenses, predicate);
+        }
+
+        internal override void AddFoldingRanges(ICollection<FoldingRange> result)
+        {
+            base.AddFoldingRanges(result);
+
+            if (Rule.HasFoldingKind(out var kind))
+            {
+                AddFoldingRange(kind, result);
+            }
+
+            foreach (var innerRuleApplication in _successfulApplications)
+            {
+                innerRuleApplication.AddFoldingRanges(result);
+            }
+        }
+
+        private void AddFoldingRange(string kind, ICollection<FoldingRange> result)
+        {
+            if (_successfulApplications.Count < 2) return;
+
+            var endPosition = CurrentPosition + Length;
+
+            var foldingRange = new FoldingRange()
+            {
+                StartLine = (uint)CurrentPosition.Line,
+                StartCharacter = (uint)CurrentPosition.Col,
+                EndLine = (uint)endPosition.Line,
+                EndCharacter = (uint)endPosition.Col,
+                Kind = kind
+            };
+
+            result.Add(foldingRange);
+        }
+
+        internal override void AddInlayEntries(ParseRange range, List<InlayEntry> inlayEntries, ParseContext context)
+        {
+            CheckForInlayEntry(range, inlayEntries, context);
+            foreach (var item in _successfulApplications)
+            {
+                item.AddInlayEntries(range, inlayEntries, context);
+            }
+        }
+
         internal override IEnumerable<CompletionEntry> SuggestCompletions(ParsePosition position, ParsePosition endPosition, string fragment, ParseContext context, ParsePosition nextTokenPosition)
         {
             var suggestions = base.SuggestCompletions(position, endPosition, fragment, context, nextTokenPosition);

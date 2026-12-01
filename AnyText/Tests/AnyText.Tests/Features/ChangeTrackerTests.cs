@@ -122,6 +122,25 @@ namespace AnyText.Tests
         }
 
         [Test]
+        public void ChangeTracker_AddAndRemoveLineBreak_CancelsOut()
+        {
+            var tracker = new ChangeTracker();
+            var input = new string[] { TestString };
+
+            var spaces = "     ";
+
+            var edit1 = new TextEdit(new ParsePosition(0, 9), new ParsePosition(0, 9), [string.Empty, spaces]);
+            var edit2 = new TextEdit(new ParsePosition(0, 9), new ParsePosition(1, spaces.Length), [string.Empty]);
+
+            tracker.AddEdit(edit1, input);
+            input = edit1.Apply(input);
+            tracker.AddEdit(edit2, input);
+            input = edit2.Apply(input);
+
+            Assert.That(tracker.CurrentEdits.Count, Is.EqualTo(0));
+        }
+
+        [Test]
         public void ChangeTracker_RemoveAndAdd_CancelsOut()
         {
             var tracker = new ChangeTracker();
