@@ -77,6 +77,17 @@ namespace NMF.AnyText.Rules
             AddDocumentSymbol(context, result, children);
         }
 
+        /// <inheritdoc />
+        public override RuleApplication GetIdentifier()
+        {
+            var result = base.GetIdentifier();
+            for (var i = 0; result == null && i < _successfulApplications.Count; i++)
+            {
+                result = _successfulApplications[i].GetIdentifier();
+            }
+            return result;
+        }
+
         internal override void AddCodeLenses(ICollection<CodeLensApplication> codeLenses, Predicate<RuleApplication> predicate = null)
         {
             foreach (var ruleApplication in _successfulApplications)
