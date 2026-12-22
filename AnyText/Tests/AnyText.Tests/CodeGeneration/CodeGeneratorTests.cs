@@ -4,6 +4,7 @@ using NMF.AnyText.Grammars;
 using NMF.AnyText.Metamodel;
 using NMF.AnyText.Transformation;
 using NMF.Models.Meta;
+using NMF.Models.Repository;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
@@ -31,7 +32,8 @@ namespace AnyText.Tests.CodeGeneration
             }
             Assert.That(parsed, Is.Not.Null);
 
-            var unit = CodeGenerator.Compile(parsed, new CodeGeneratorSettings { Namespace = "NMF.AnyText.Grammars" });
+            var grammarNs = (INamespace)MetaRepository.Instance.Resolve("https://github.com/NMFCode/NMF/AnyText#//");
+            var unit = CodeGenerator.Compile(parsed, new CodeGeneratorSettings { Namespace = "NMF.AnyText.Grammars" }, grammarNs);
             var csharp = new CSharpCodeProvider();
 
             using (var writer = new StreamWriter("AnyTextGrammar.cs"))

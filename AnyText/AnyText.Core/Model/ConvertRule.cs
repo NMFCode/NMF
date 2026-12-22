@@ -28,7 +28,7 @@ namespace NMF.AnyText.Model
         }
 
         /// <summary>
-        /// Converts the provided text to an element of type TElement
+        /// Converts the provided text to an element of type T
         /// </summary>
         /// <param name="text">the input text</param>
         /// <param name="context">the parse context</param>
@@ -36,6 +36,25 @@ namespace NMF.AnyText.Model
         public virtual T Convert(string text, ParseContext context)
         {
             return (T)_converter.ConvertFromInvariantString(text);
+        }
+
+        /// <summary>
+        /// Determines whether the provided text can be converted to an element of type T
+        /// </summary>
+        /// <param name="text">the input text</param>
+        /// <param name="context">the parse context</param>
+        /// <returns>true, if conversion is successful, otherwise false</returns>
+        public virtual bool CanConvert(string text, ParseContext context)
+        {
+            try
+            {
+                Convert(text, context);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -52,7 +71,7 @@ namespace NMF.AnyText.Model
         /// <inheritdoc />
         public override bool CanSynthesize(object semanticElement, ParseContext context, SynthesisPlan synthesisPlan)
         {
-            return semanticElement is T;
+            return semanticElement is T || semanticElement is string stringContent && CanConvert(stringContent, context);
         }
 
         /// <inheritdoc />
@@ -61,6 +80,10 @@ namespace NMF.AnyText.Model
             if (semanticElement is T typedElement)
             {
                 return CreateRuleApplication(ConvertToString(typedElement, context), position, default, context);
+            }
+            else if (semanticElement is string stringContent)
+            {
+                return CreateRuleApplication(stringContent, position, default, context);
             }
             return new FailedRuleApplication(this, default, "ConversionError");
         }

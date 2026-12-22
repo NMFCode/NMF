@@ -24,6 +24,11 @@ namespace NMF.AnyText.Transformation
         public string Namespace { get; set; } = "Generated";
 
         /// <summary>
+        /// True, if the code generation should use global identifiers instead of local identifiers
+        /// </summary>
+        public bool UseGlobalIdentifiers { get; set; }
+
+        /// <summary>
         /// Gets a collection of imported namespaces
         /// </summary>
         public List<string> ImportedNamespaces { get; } = new List<string>

@@ -44,7 +44,7 @@ namespace NMF.AnyText.Transformation
         public static INamespace CreateNamespace(IGrammar grammar, IEnumerable<string> potentialIdentifiers, bool globalIdentifiers)
         {
             var trace = new AnytextMetamodelTrace();
-            return trace.CreateNamespace(grammar, new ModelRepository(), potentialIdentifiers, globalIdentifiers);
+            return trace.CreateNamespace(grammar, new ModelRepository(), potentialIdentifiers, globalIdentifiers, null);
         }
 
         /// <summary>
@@ -55,12 +55,24 @@ namespace NMF.AnyText.Transformation
         /// <returns>A code model with the generated code</returns>
         public static CodeCompileUnit Compile(IGrammar grammar, CodeGeneratorSettings settings)
         {
+            return Compile(grammar, settings, null);
+        }
+
+        /// <summary>
+        /// Compiles the given grammar into a code model
+        /// </summary>
+        /// <param name="grammar">the grammar model that should be compiled</param>
+        /// <param name="settings">code generator settings</param>
+        /// <param name="existingNamespace">Existing namespace that should be used instead of creating a new one</param>
+        /// <returns>A code model with the generated code</returns>
+        public static CodeCompileUnit Compile(IGrammar grammar, CodeGeneratorSettings settings, INamespace existingNamespace)
+        {
             var globNs = new CodeNamespace();
             var context = new TransformationContext(_transformation);
             _settings = settings ?? new CodeGeneratorSettings { Namespace = "Generated" };
             var trace = new AnytextMetamodelTrace();
             _trace = trace;
-            trace.CreateNamespace(grammar, new ModelRepository(), null, false);
+            trace.CreateNamespace(grammar, new ModelRepository(), settings.IdentifierNames, settings.UseGlobalIdentifiers, existingNamespace);
             var grammarNs = TransformationEngine.Transform<IGrammar, CodeNamespace>(grammar, context);
 
             MoveImports(grammarNs, globNs);
