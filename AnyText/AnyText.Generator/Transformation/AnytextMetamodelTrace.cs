@@ -330,26 +330,20 @@ namespace NMF.AnyText.Transformation
             {
                 rule = paranthesisRule.InnerRule;
             }
-            if (rule.TypeName != null)
+            var name = rule.TypeName ?? rule.Name;
+            if (rule.Prefix == null)
             {
-                var name = rule.TypeName;
-                if (rule.Prefix == null)
-                {
-                    var ownResolve = ownNamespace.Types.OfType<IClass>().FirstOrDefault(c => c.Name == name);
+                var ownResolve = ownNamespace.Types.OfType<IClass>().FirstOrDefault(c => c.Name == name);
 
-                    return ownResolve ?? _nsDict.Values.SelectMany(n => n.Types).OfType<IClass>()
-                        .FirstOrDefault(c => c.Name == name);
-                }
-                else if (_nsDict.TryGetValue(rule.Prefix, out var ns))
-                {
-                    return ns.Types.OfType<IClass>().FirstOrDefault(c => c.Name == name);
-                }
-                throw new InvalidOperationException($"The type {rule.TypeName} could not be found.");
+                return ownResolve ?? _nsDict.Values.SelectMany(n => n.Types).OfType<IClass>()
+                    .FirstOrDefault(c => c.Name == name);
             }
-            else
+            else if (_nsDict.TryGetValue(rule.Prefix, out var ns))
             {
-                return ownNamespace.Types.OfType<IClass>().FirstOrDefault(c => c.Name == rule.Name);
+                return ns.Types.OfType<IClass>().FirstOrDefault(c => c.Name == name)
+                    ?? throw new InvalidOperationException($"The class {name} could not be found in namespace {ns.Name}");
             }
+            throw new InvalidOperationException($"The prefix {rule.Prefix} could not be found.");
         }
 
         private IType FindType(IDataRule rule)

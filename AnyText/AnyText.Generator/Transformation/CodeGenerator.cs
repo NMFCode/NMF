@@ -72,7 +72,7 @@ namespace NMF.AnyText.Transformation
             _settings = settings ?? new CodeGeneratorSettings { Namespace = "Generated" };
             var trace = new AnytextMetamodelTrace();
             _trace = trace;
-            trace.CreateNamespace(grammar, new ModelRepository(), settings.IdentifierNames, settings.UseGlobalIdentifiers, existingNamespace);
+            trace.CreateNamespace(grammar, new ModelRepository(), _settings.IdentifierNames, _settings.UseGlobalIdentifiers, existingNamespace);
             var grammarNs = TransformationEngine.Transform<IGrammar, CodeNamespace>(grammar, context);
 
             MoveImports(grammarNs, globNs);
