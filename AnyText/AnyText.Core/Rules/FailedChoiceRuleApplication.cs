@@ -8,12 +8,14 @@ namespace NMF.AnyText.Rules
 {
     internal class FailedChoiceRuleApplication : RuleApplication
     {
-        private IEnumerable<RuleApplication> _innerFailures;
+        private List<RuleApplication> _innerFailures;
+        private ParsePositionDelta _successfulLength;
 
         public FailedChoiceRuleApplication(Rule rule, IEnumerable<RuleApplication> inner, ParsePositionDelta length, ParsePositionDelta examinedTo) : base(rule, length, examinedTo)
         {
-            _innerFailures = inner;
-            foreach (var innerFail in inner)
+            _innerFailures = new List<RuleApplication>(inner);
+            _successfulLength = _innerFailures.Max(app => app.SuccessfulLength);
+            foreach (var innerFail in _innerFailures)
             {
                 innerFail.ChangeParent(this, null);
             }
@@ -64,6 +66,7 @@ namespace NMF.AnyText.Rules
             if (other is FailedChoiceRuleApplication inn)
             {
                 _innerFailures = inn._innerFailures;
+                _successfulLength = inn._successfulLength;
             }
             other.ReplaceWith(this);
             return this;
@@ -156,6 +159,6 @@ namespace NMF.AnyText.Rules
             return null;
         }
 
-        public override ParsePositionDelta SuccessfulLength => _innerFailures.Max(f => f.SuccessfulLength);
+        public override ParsePositionDelta SuccessfulLength => _successfulLength;
     }
 }

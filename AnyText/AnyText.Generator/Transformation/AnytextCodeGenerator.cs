@@ -40,7 +40,7 @@ namespace NMF.AnyText.Transformation
                     }
                     return typeReference;
                 }
-                return new CodeTypeReference((interfaceType ? "I" : string.Empty) + type.Name.ToPascalCase());
+                return CreateReference((interfaceType ? "I" : string.Empty) + type.Name.ToPascalCase());
             }
             if (rule is IParanthesisRule paranthesisRule)
             {
@@ -48,14 +48,22 @@ namespace NMF.AnyText.Transformation
             }
             if (rule.TypeName != null)
             {
-                return new CodeTypeReference((interfaceType ? "I" : string.Empty) + rule.TypeName);
+                return CreateReference((interfaceType ? "I" : string.Empty) + rule.TypeName);
             }
             if (rule is IDataRule)
             {
                 return new CodeTypeReference(typeof(string));
             }
-            return new CodeTypeReference((interfaceType ? "I" : string.Empty) + rule.Name);
+            return CreateReference((interfaceType ? "I" : string.Empty) + rule.Name);
         }
+
+        private static CodeTypeReference CreateReference(string type)
+        {
+            var ret = new CodeTypeReference(type);
+            ret.SetNamespace(CodeGenerator._settings.Namespace);
+            return ret;
+        }
+
         private static CodeTypeReference CreateRuleReference(IRule rule, RuleToClass ruleTransformatio, ITransformationContext context)
         {
             var generatedClass = context.Trace.ResolveIn(ruleTransformatio, rule);

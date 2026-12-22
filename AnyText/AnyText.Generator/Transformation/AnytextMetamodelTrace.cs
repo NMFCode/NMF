@@ -27,7 +27,7 @@ namespace NMF.AnyText.Transformation
 
         public ITypedElement LookupFeature(IFeatureExpression featureExpression) => _featureLookup.TryGetValue(featureExpression, out var feature) ? feature : null;
 
-        public Namespace CreateNamespace(IGrammar grammar, IModelRepository repository, IEnumerable<string> potentialIdentifiers, bool globalIdentifiers)
+        public INamespace CreateNamespace(IGrammar grammar, IModelRepository repository, IEnumerable<string> potentialIdentifiers, bool globalIdentifiers, INamespace existingNamespace)
         {
             if (potentialIdentifiers == null || !potentialIdentifiers.Any())
             {
@@ -35,16 +35,16 @@ namespace NMF.AnyText.Transformation
             }
             _nsDict["nmeta"] = Class.ClassInstance.Namespace;
             LoadImports(grammar, repository);
-            var ns = new Namespace { Name = grammar.Name, Prefix = grammar.LanguageId, Uri = new Uri($"anytext:{grammar.LanguageId}") };
+            var ns = existingNamespace ?? new Namespace { Name = grammar.Name, Prefix = grammar.LanguageId, Uri = new Uri($"anytext:{grammar.LanguageId}") };
             _nsDict[string.Empty] = ns;
 
             LoadTypesFromClassRules(grammar, ns);
             LoadTypesFromFragments(grammar, ns);
             LoadTypesFromDataRules(grammar, ns);
             LoadTypesFromEnumRules(grammar, ns);
-            RegisterInheritance(grammar);
+            RegisterInheritance(grammar, ns);
             CheckCyclicInheritance(ns);
-            RegisterAssignments(grammar, potentialIdentifiers, globalIdentifiers ? IdentifierScope.Global : IdentifierScope.Local);
+            RegisterAssignments(grammar, potentialIdentifiers, globalIdentifiers ? IdentifierScope.Global : IdentifierScope.Local, ns);
 
             if (ns.Types.Count == 0)
             {
@@ -54,7 +54,7 @@ namespace NMF.AnyText.Transformation
             return ns;
         }
 
-        private static void CheckCyclicInheritance(Namespace ns)
+        private static void CheckCyclicInheritance(INamespace ns)
         {
             var layering = Layering<IClass>.CreateLayers(ns.Types.OfType<IClass>(), c => c.BaseTypes);
             foreach (var layer in layering)
@@ -66,11 +66,11 @@ namespace NMF.AnyText.Transformation
             }
         }
 
-        private void RegisterAssignments(IGrammar grammar, IEnumerable<string> potentialIdentifiers, IdentifierScope identifierScope)
+        private void RegisterAssignments(IGrammar grammar, IEnumerable<string> potentialIdentifiers, IdentifierScope identifierScope, INamespace ns)
         {
             foreach (var rule in grammar.Rules.OfType<IModelRule>())
             {
-                var cl = FindClass(rule);
+                var cl = FindClass(rule, ns);
                 if (rule.Expression is IFeatureExpression featureAssignment)
                 {
                     RegisterAssignment(cl, featureAssignment, potentialIdentifiers, identifierScope);
@@ -85,7 +85,7 @@ namespace NMF.AnyText.Transformation
             }
             foreach (var rule in grammar.Rules.OfType<IFragmentRule>())
             {
-                var cl = FindClass(rule);
+                var cl = FindClass(rule, ns);
                 if (rule.Expression is IFeatureExpression featureAssignment)
                 {
                     RegisterAssignment(cl, featureAssignment, potentialIdentifiers, identifierScope);
@@ -100,15 +100,15 @@ namespace NMF.AnyText.Transformation
             }
         }
 
-        private void RegisterInheritance(IGrammar grammar)
+        private void RegisterInheritance(IGrammar grammar, INamespace ns)
         {
             foreach (var inheritance in grammar.Rules.OfType<IInheritanceRule>())
             {
                 var isDisjoint = true;
-                var baseClass = FindClass(inheritance);
+                var baseClass = FindClass(inheritance, ns);
                 foreach (var subType in inheritance.Subtypes)
                 {
-                    var derived = FindClass(subType);
+                    var derived = FindClass(subType, ns);
                     if (baseClass == derived)
                     {
                         isDisjoint = false;
@@ -243,7 +243,7 @@ namespace NMF.AnyText.Transformation
             throw new NotImplementedException();
         }
 
-        private void LoadTypesFromDataRules(IGrammar grammar, Namespace ns)
+        private void LoadTypesFromDataRules(IGrammar grammar, INamespace ns)
         {
             foreach (var rule in grammar.Rules.OfType<IDataRule>())
             {
@@ -258,7 +258,7 @@ namespace NMF.AnyText.Transformation
             }
         }
 
-        private void LoadTypesFromEnumRules(IGrammar grammar, Namespace ns)
+        private void LoadTypesFromEnumRules(IGrammar grammar, INamespace ns)
         {
             foreach (var rule in grammar.Rules.OfType<IEnumRule>())
             {
@@ -294,11 +294,11 @@ namespace NMF.AnyText.Transformation
             }
         }
 
-        private void LoadTypesFromFragments(IGrammar grammar, Namespace ns)
+        private void LoadTypesFromFragments(IGrammar grammar, INamespace ns)
         {
             foreach (var rule in grammar.Rules.OfType<IFragmentRule>())
             {
-                var cl = FindClass(rule);
+                var cl = FindClass(rule, ns);
                 if (cl == null)
                 {
                     cl = new Class { Name = rule.TypeName ?? rule.Name };
@@ -309,11 +309,11 @@ namespace NMF.AnyText.Transformation
             }
         }
 
-        private void LoadTypesFromClassRules(IGrammar grammar, Namespace ns)
+        private void LoadTypesFromClassRules(IGrammar grammar, INamespace ns)
         {
             foreach (var rule in grammar.Rules.OfType<IClassRule>())
             {
-                var cl = FindClass(rule);
+                var cl = FindClass(rule, ns);
                 if (cl == null)
                 {
                     cl = new Class { Name = rule.TypeName ?? rule.Name };
@@ -324,7 +324,7 @@ namespace NMF.AnyText.Transformation
             }
         }
 
-        private IClass FindClass(IRule rule)
+        private IClass FindClass(IRule rule, INamespace ownNamespace)
         {
             if (rule is IParanthesisRule paranthesisRule)
             {
@@ -333,14 +333,17 @@ namespace NMF.AnyText.Transformation
             var name = rule.TypeName ?? rule.Name;
             if (rule.Prefix == null)
             {
-                return _nsDict.Values.SelectMany(n => n.Types).OfType<IClass>()
+                var ownResolve = ownNamespace.Types.OfType<IClass>().FirstOrDefault(c => c.Name == name);
+
+                return ownResolve ?? _nsDict.Values.SelectMany(n => n.Types).OfType<IClass>()
                     .FirstOrDefault(c => c.Name == name);
             }
             else if (_nsDict.TryGetValue(rule.Prefix, out var ns))
             {
-                return ns.Types.OfType<IClass>().FirstOrDefault(c => c.Name == name);
+                return ns.Types.OfType<IClass>().FirstOrDefault(c => c.Name == name)
+                    ?? throw new InvalidOperationException($"The class {name} could not be found in namespace {ns.Name}");
             }
-            throw new NotImplementedException();
+            throw new InvalidOperationException($"The prefix {rule.Prefix} could not be found.");
         }
 
         private IType FindType(IDataRule rule)
